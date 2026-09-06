@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
-members = ["crates/vhnas-core", "crates/vhnas"]
+members = ["crates/vhnas-core", "crates/vhnas", "crates/poc-smb"]
+# 发布构建只含正式 crate：poc-smb 为一次性 spike（V01 POC），不进 release
+default-members = ["crates/vhnas-core", "crates/vhnas"]
 
 [workspace.package]
 version = "0.1.0"
@@ -56,6 +58,8 @@ bytes = "1"
 http-body = "1"
 http-body-util = "0.1"
 futures-core = "0.3"
+# ---- POC spike（V01 gated，不进 release）----
+smb-server = "0.4"
 
 [profile.release]
 opt-level = "z"

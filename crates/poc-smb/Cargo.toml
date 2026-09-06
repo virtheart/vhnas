@@ -1,0 +1,18 @@
+[package]
+name = "poc-smb"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["VhNAS Team"]
+publish = false
+description = "V01 一次性 spike：验证 smb-server 0.4 满足 VhNAS SMB 集成 6 项判定标准（gated，不进 release）"
+
+[[bin]]
+name = "poc-smb"
+path = "src/main.rs"
+
+[dependencies]
+smb-server = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
