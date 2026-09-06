@@ -242,7 +242,9 @@ async fn propfind(
     let sep: &str = if is_collection { "/" } else { "" };
     let encoded_rel = encode_rel(rel);
     let href = if rel.is_empty() {
-        format!("/dav/{root_id}/{sep}")
+        // 根目录自身：{root_id} 后不加斜杠，由 sep 统一提供
+        // （文件 sep="" → /dav/{root_id}；集合 sep="/" → /dav/{root_id}/）
+        format!("/dav/{root_id}{sep}")
     } else {
         format!("/dav/{root_id}/{encoded_rel}{sep}")
     };
