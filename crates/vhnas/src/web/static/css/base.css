@@ -1,0 +1,91 @@
+/* VhNAS 基础样式 —— 设计变量 / 重置 / 通用控件 / 登录·分享页
+ * 引入顺序：base.css → （desktop 页面再引 desktop.css、apps.css） */
+:root {
+  --bg: #f5f6f8;
+  --fg: #1d2129;
+  --muted: #6b7280;
+  --card: #ffffff;
+  --border: #e2e5ea;
+  --accent: #3b82f6;
+  --accent-fg: #ffffff;
+  --danger: #ef4444;
+  --ok: #22c55e;
+  --radius: 10px;
+  --topbar-h: 34px;
+  --dock-h: 64px;
+  --win-radius: 12px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14161a;
+    --fg: #e6e8eb;
+    --muted: #9ca3af;
+    --card: #1e2127;
+    --border: #2d3138;
+    --accent: #5ea0ff;
+  }
+}
+[data-theme="dark"] {
+  --bg: #14161a;
+  --fg: #e6e8eb;
+  --muted: #9ca3af;
+  --card: #1e2127;
+  --border: #2d3138;
+  --accent: #5ea0ff;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: -apple-system, "SF Pro Text", "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 14px;
+  overflow: hidden;
+}
+button, .btn-primary {
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 16px;
+  background: var(--card);
+  color: var(--fg);
+  font-size: 14px;
+  text-decoration: none;
+  display: inline-block;
+}
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: transparent;
+}
+.btn-primary:hover { filter: brightness(1.08); }
+input, select {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--card);
+  color: var(--fg);
+  width: 100%;
+  font-size: 14px;
+}
+label { display: block; margin-bottom: 12px; color: var(--muted); font-size: 13px; }
+label input, label select { margin-top: 4px; color: var(--fg); }
+.muted { color: var(--muted); font-size: 12px; }
+
+/* ---------- 登录 / 分享 ---------- */
+.login-body, .share-body {
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #1e3a5f 0%, #0f172a 55%, #111827 100%);
+  overflow: auto;
+}
+.login-card, .share-card {
+  width: 360px; max-width: 92vw;
+  background: var(--card); border-radius: 14px;
+  padding: 32px 28px; box-shadow: 0 18px 60px rgba(0,0,0,.35);
+}
+.login-logo { font-size: 26px; letter-spacing: 1px; }
+.login-sub { color: var(--muted); margin: 6px 0 20px; }
+.login-error, .share-error { color: var(--danger); min-height: 18px; font-size: 13px; margin: 4px 0; }
+.share-card h1 { font-size: 20px; margin-bottom: 14px; }
+.share-card p { margin: 10px 0; }

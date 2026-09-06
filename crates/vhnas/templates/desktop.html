@@ -4,10 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VhNAS 桌面</title>
-<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/css/base.css">
+<link rel="stylesheet" href="/static/css/desktop.css">
+<link rel="stylesheet" href="/static/css/apps.css">
 </head>
 <body class="desktop-body" onload="Desktop.init('{{ username }}')">
-  <!-- 桌面壁纸层（自定义壁纸或 CSS 渐变兜底） -->
+  <!-- 桌面壁纸层（自定义壁纸或默认壁纸兜底） -->
   <div id="wallpaper" class="wallpaper"></div>
 
   <!-- 顶部状态栏 -->
@@ -20,19 +22,25 @@
     </span>
   </header>
 
-  <!-- 桌面图标区（快捷入口） -->
+  <!-- 桌面图标区（双击打开） -->
   <main class="desktop-area" id="desktop-area"></main>
 
   <!-- 浮动窗口容器 -->
   <div id="windows" class="windows-layer"></div>
 
-  <!-- 底部 Dock（macOS 风格毛玻璃） -->
+  <!-- 底部 Dock（固定项 + 动态打开区） -->
   <nav class="dock" id="dock">
     <div class="dock-items" id="dock-items"></div>
   </nav>
 
   <div id="toast" class="toast"></div>
 
-<script src="/static/app.js"></script>
+<!-- 加载顺序：core（API/工具/APPS/Dock/Windows/Launchpad）→ 各应用注册 → 完 -->
+<script src="/static/js/core.js"></script>
+<script src="/static/js/apps-dashboard.js"></script>
+<script src="/static/js/apps-files.js"></script>
+<script src="/static/js/apps-storage.js"></script>
+<script src="/static/js/apps-settings.js"></script>
+<script src="/static/js/apps-monitor.js"></script>
 </body>
 </html>

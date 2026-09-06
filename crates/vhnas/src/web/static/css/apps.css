@@ -1,0 +1,53 @@
+/* VhNAS 窗口应用内样式 —— 卡片 / 文件表格 / 设置表单 / 开关 / 进度条
+ * 依赖 base.css 的设计变量；由 desktop 页面引入。 */
+
+/* 卡片网格（仪表盘/监控） */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.card {
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 12px 14px;
+}
+.card .c-label { color: var(--muted); font-size: 12px; }
+.card .c-value { font-size: 20px; font-weight: 700; margin-top: 2px; }
+.card .c-unit { font-size: 12px; font-weight: 400; color: var(--muted); }
+
+/* 文件列表 */
+.file-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.file-table th {
+  text-align: left; color: var(--muted); font-weight: 500;
+  padding: 6px 8px; border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; background: var(--card);
+}
+.file-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); }
+.file-table tr:hover td { background: rgba(127,140,160,.08); }
+.file-name { cursor: pointer; }
+.file-name:hover { color: var(--accent); }
+.toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+.toolbar select { width: auto; }
+.badge {
+  display: inline-block; padding: 2px 8px; border-radius: 20px;
+  font-size: 11px; background: rgba(59,130,246,.15); color: var(--accent);
+}
+.badge.warn { background: rgba(239,68,68,.15); color: var(--danger); }
+
+/* 设置表单行 */
+.set-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); gap: 12px; }
+.set-row .set-label { font-size: 13px; }
+.switch { position: relative; width: 40px; height: 22px; flex: none; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch .track {
+  position: absolute; inset: 0; border-radius: 20px; cursor: pointer;
+  background: rgba(127,140,160,.35); transition: background .15s;
+}
+.switch .track::after {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: 18px; height: 18px; border-radius: 50%; background: #fff;
+  transition: transform .15s;
+}
+.switch input:checked + .track { background: var(--accent); }
+.switch input:checked + .track::after { transform: translateX(18px); }
+.switch input:disabled + .track { opacity: .5; cursor: not-allowed; }
+
+/* 上传进度条 */
+.progress { height: 6px; border-radius: 4px; background: rgba(127,140,160,.25); overflow: hidden; margin-top: 6px; }
+.progress .bar { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
