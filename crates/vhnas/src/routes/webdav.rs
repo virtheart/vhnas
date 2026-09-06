@@ -79,6 +79,9 @@ pub async fn dav_entry(
         Some((rid, rest)) => (rid.to_string(), rest.to_string()),
         None => (decoded.clone(), String::new()),
     };
+    // 客户端常以尾斜杠形式请求集合（如 /dav/{root}/docs/），统一归一化，
+    // 避免 href 拼接出现 `//` 双斜杠（macOS webdavd / Finder 敏感）。
+    let rel = rel.trim_end_matches('/').to_string();
     let body_bytes = read_body_limited(req.into_body(), 64 * 1024 * 1024).await;
 
     match method.as_str() {

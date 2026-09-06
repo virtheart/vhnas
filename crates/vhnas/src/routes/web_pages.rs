@@ -98,6 +98,7 @@ fn mime_of(name: &str) -> &'static str {
         Some("html") => "text/html; charset=utf-8",
         Some("svg") => "image/svg+xml",
         Some("png") => "image/png",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
         Some("ico") => "image/x-icon",
         _ => "application/octet-stream",
     }
