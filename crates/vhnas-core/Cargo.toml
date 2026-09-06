@@ -16,3 +16,20 @@ rand_core = { workspace = true }
 uuid = { workspace = true }
 tracing = { workspace = true }
 sysinfo = { workspace = true }
+# V03 缩略图
+image = { workspace = true }
+# V07 SMB 认证桥接（NT hash）
+md4 = { workspace = true }
+# V04 SFTP / V07 SMB（协议栈，feature 门控：不开 feature 不编译）
+russh = { workspace = true, optional = true }
+russh-sftp = { workspace = true, optional = true }
+rand = { workspace = true, optional = true }
+smb-server = { workspace = true, optional = true }
+hex = { version = "0.4", default-features = false, features = ["std"], optional = true }
+
+[features]
+default = []
+# SFTP 服务（V04）
+sftp = ["dep:russh", "dep:russh-sftp", "dep:rand", "dep:hex"]
+# SMB crate 路由（V07，gated by V01 POC go）
+smb = ["dep:smb-server", "dep:hex"]

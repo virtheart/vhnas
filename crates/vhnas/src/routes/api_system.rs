@@ -30,6 +30,23 @@ pub async fn status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> R
     let uptime = state.started_at.elapsed().as_secs();
     // RSS（macOS：proc_pidinfo 太重，用 sysinfo 的 process 内存；进程自身 PID）
     let rss_bytes = read_own_rss();
+    // 活跃连接（§1.8 ConnRegistry：HTTP/WebDAV/SFTP/SMB 分组计数）
+    let conns = state.conns.snapshot();
+    let conns_by_protocol: Vec<serde_json::Value> =
+        vhnas_core::util::conn_registry::Protocol::ALL
+            .iter()
+            .map(|p| {
+                serde_json::json!({
+                    "protocol": p.as_str(),
+                    "count": conns.iter().filter(|(_, e)| e.protocol == *p).count(),
+                })
+            })
+            .collect();
+    let thumb_quota_mb = state
+        .config
+        .read()
+        .map(|c| c.modules.thumb_cache_mb)
+        .unwrap_or(1024);
     wrap(Ok(json!({
         "version": VERSION,
         "uptime_secs": uptime,
@@ -37,6 +54,11 @@ pub async fn status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> R
         "sessions": state.auth.session_count(),
         "data_dir": state.data_dir.display().to_string(),
         "platform": std::env::consts::OS,
+        "connections": conns_by_protocol,
+        "thumb_cache": {
+            "used_bytes": state.thumbs.used_bytes(),
+            "quota_mb": thumb_quota_mb,
+        },
     })))
 }
 

@@ -2,8 +2,9 @@
 //! VhNAS 核心库。
 //!
 //! 职责边界：持久化（redb 封装 + schema 迁移）、数据模型、核心服务
-//! （认证 / 存储 / 文件 / 分享）、路径安全（PathGuard）与基础工具
-//! （RingBuffer）。本 crate 不依赖任何 HTTP 框架，可独立测试。
+//! （认证 / 存储 / 文件 / 分享 / 缩略图）、路径安全（PathGuard）与基础工具
+//! （RingBuffer、ConnRegistry）。本 crate 不依赖任何 HTTP 框架，可独立测试。
+//! SFTP / SMB 协议服务经 crate feature（`sftp` / `smb`）门控编译。
 
 pub mod config;
 pub mod db;

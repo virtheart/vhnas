@@ -86,7 +86,6 @@ pub struct PhotoDirCfg {
 
 /// 模块开关（v0.5：photos 转正可控，media 仍占位）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(Default)]
 pub struct ModulesConfig {
     pub photos: bool,
     pub media: bool,
@@ -96,6 +95,19 @@ pub struct ModulesConfig {
     /// 缩略图磁盘缓存配额 MB（Q7：默认 1024）
     #[serde(default = "default_thumb_cache_mb")]
     pub thumb_cache_mb: u32,
+}
+
+// 手写 Default：整键缺失时 Config::load 走 unwrap_or_default()，
+// 派生 Default 会把 thumb_cache_mb 置 0，绕过 serde 字段级默认 1024。
+impl Default for ModulesConfig {
+    fn default() -> Self {
+        Self {
+            photos: false,
+            media: false,
+            photo_dirs: Vec::new(),
+            thumb_cache_mb: default_thumb_cache_mb(),
+        }
+    }
 }
 
 fn default_thumb_cache_mb() -> u32 {
@@ -288,6 +300,17 @@ mod tests {
         let cfg: ModulesConfig = serde_json::from_str(raw).unwrap();
         assert!(cfg.photo_dirs.is_empty());
         assert_eq!(cfg.thumb_cache_mb, 1024);
+    }
+
+    #[test]
+    // 回归：整键缺失时 Config::load 走 unwrap_or_default()，
+    // 派生 Default 曾把 thumb_cache_mb 置 0（应为 serde 默认 1024）。
+    fn modules_config_whole_key_missing_uses_serde_defaults() {
+        let cfg = ModulesConfig::default();
+        assert_eq!(cfg.thumb_cache_mb, 1024);
+        assert!(!cfg.photos);
+        assert!(!cfg.media);
+        assert!(cfg.photo_dirs.is_empty());
     }
 
     #[test]

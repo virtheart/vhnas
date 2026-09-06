@@ -16,8 +16,9 @@ use std::sync::Arc;
 use vhnas_core::config::Config;
 use vhnas_core::db::Db;
 use vhnas_core::service::{
-    AuthService, FileService, ShareService, StorageService,
+    AuthService, FileService, ShareService, StorageService, ThumbnailService,
 };
+use vhnas_core::util::conn_registry::ConnRegistry;
 
 fn main() {
     // 日志：默认 info，RUST_LOG 可覆盖
@@ -91,6 +92,21 @@ fn run(data_dir: PathBuf) -> Result<(), String> {
     ));
     let shares = Arc::new(ShareService::new(db.clone(), storage.clone()));
 
+    // tokio runtime：固定 2 worker（架构 §1.2）。需先于 ThumbnailService 构建，
+    // 因为其后台 worker 通过 tokio::spawn 启动，必须在 runtime 上下文内调用。
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .map_err(|e| format!("tokio runtime 初始化失败：{e}"))?;
+
+    // 缩略图基础服务（V03）：配额来自 ModulesConfig.thumb_cache_mb（默认 1024MB）
+    let thumbs = rt.block_on(async {
+        ThumbnailService::new(&data_dir, config.modules.thumb_cache_mb)
+            .map_err(|e| e.to_string())
+    })?;
+    let conns = Arc::new(ConnRegistry::new());
+
     let port = config.server.port;
     let bind = config.server.bind_addr.clone();
     let app_state = Arc::new(state::AppState {
@@ -100,6 +116,8 @@ fn run(data_dir: PathBuf) -> Result<(), String> {
         storage,
         files,
         shares,
+        thumbs,
+        conns,
         data_dir: data_dir.clone(),
         started_at: std::time::Instant::now(),
     });
@@ -111,12 +129,7 @@ fn run(data_dir: PathBuf) -> Result<(), String> {
 
     // 后台：会话/分享过期清理（每 5 分钟）
     let sweep_state = app_state.clone();
-    tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2) // 内存预算：固定 2 worker（架构 §1.2）
-        .enable_all()
-        .build()
-        .map_err(|e| format!("tokio runtime 初始化失败：{e}"))?
-        .block_on(async move {
+    rt.block_on(async move {
             let _sweep = tokio::spawn(async move {
                 let mut tick = tokio::time::interval(std::time::Duration::from_secs(300));
                 loop {

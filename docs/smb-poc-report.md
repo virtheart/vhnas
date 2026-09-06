@@ -1,5 +1,7 @@
 # V01 — SMB POC 验证报告（smb-server 0.4）
 
+> **✅ 最终结论：GO（2026-09-07 主理人记录）** — 6 项判定全过 + mount_smbfs 复核挂载/浏览/卸载通过。V07 按 crate 集成路线执行（feature smb 开启）。
+
 > 任务：docs/architecture-v0.5-increment.md §1.1 门禁项
 > Spike 代码：`crates/poc-smb`（workspace member，已从 `default-members` 排除，不进发布产物）
 > 验证环境：macOS（Apple Silicon）本机回环 127.0.0.1:8445，poc-smb **debug** 构建

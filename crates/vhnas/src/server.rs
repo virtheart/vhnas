@@ -41,6 +41,9 @@ pub fn build_router(state: Arc<AppState>) -> Router<()> {
         .route("/api/wizard/complete", post(routes::api_wizard::complete))
         .route("/api/system/status", get(routes::api_system::status))
         .route("/api/system/metrics", get(routes::api_system::metrics))
+        // 缩略图（V03：文件管理任意图像复用；命中零解码）
+        .route("/api/thumbs", get(routes::api_thumbs::get_thumb))
+        .route("/api/thumbs/status", get(routes::api_thumbs::cache_status))
         .route("/api/shares", get(routes::api_share::list).post(routes::api_share::create))
         .route("/api/shares/{token}", delete(routes::api_share::revoke))
         // 桌面偏好与壁纸（增补决议 #1）

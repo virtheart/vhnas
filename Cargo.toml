@@ -58,6 +58,17 @@ bytes = "1"
 http-body = "1"
 http-body-util = "0.1"
 futures-core = "0.3"
+# ---- v0.5 增量依赖 ----
+# 缩略图（V03）：仅 jpeg/png 解码器（架构 §6；heic 不支持，只索引不缩略）
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+# NT hash（V07 SMB 认证桥接，架构 §1.1 auth.rs：改密时同步记录）
+md4 = "0.11"
+# SFTP（V04，feature sftp）。russh 需显式选择 crypto backend（ring / aws-lc-rs 二选一，
+# lib.rs 有 compile_error 守卫）；用 ring（macOS 兼容性好、无 cmake 依赖）
+russh = { version = "0.63", default-features = false, features = ["flate2", "ring"] }
+# hostkey Ed25519 首启生成的随机源（russh 自身依赖，引用不新增编译单元）
+rand = "0.10"
+russh-sftp = "2.4"
 # ---- POC spike（V01 gated，不进 release）----
 smb-server = "0.4"
 
