@@ -1,0 +1,32 @@
+[package]
+name = "vhnas"
+description = "VhNAS 主程序：axum 服务器、Web-OS 管理端、REST API 与 WebDAV"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "vhnas"
+path = "src/main.rs"
+
+[dependencies]
+vhnas-core = { path = "../vhnas-core" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }
+sysinfo = { workspace = true }
+axum = { workspace = true }
+tower = { workspace = true }
+askama = { workspace = true }
+rust-embed = { workspace = true }
+tracing-subscriber = { workspace = true }
+httpdate = { workspace = true }
+percent-encoding = { workspace = true }
+bytes = { workspace = true }
+http-body = { workspace = true }
+http-body-util = { workspace = true }
+# futures-core：axum 传递依赖（无新增编译单元），用于实现 Stream
+futures-core = { workspace = true }

@@ -1,0 +1,228 @@
+classDiagram
+    direction LR
+
+    %% ===== bin crate: vhnas =====
+    class AppState {
+        +Arc~Config~ config
+        +Arc~Db~ db
+        +Arc~AuthService~ auth
+        +Arc~StorageService~ storage
+        +Arc~FileService~ file
+        +Arc~ShareService~ share
+        +Arc~SessionStore~ sessions
+    }
+
+    class VhnasServer {
+        +build_router(state) Router
+        +serve(listener, router)
+    }
+
+    %% ===== core crate: vhnas-core =====
+    class Config {
+        +ServerConfig server
+        +ModulesConfig modules
+        +SecurityConfig security
+        +load(db) Config
+        +save(db)
+    }
+    class ServerConfig {
+        +String bind_addr
+        +u16 port
+    }
+    class ModulesConfig {
+        +bool photos
+        +bool media
+    }
+    class SecurityConfig {
+        +u64 session_timeout_secs
+        +u32 max_login_failures
+        +u64 lockout_secs
+    }
+
+    class Db {
+        -Database inner
+        +open(path) Result~Db~
+        +read(fn) Result~T~
+        +write(fn) Result~T~
+    }
+    class DbSchema {
+        +TableDefinition META
+        +TableDefinition CONFIG
+        +TableDefinition USERS
+        +TableDefinition SHARES
+        +TableDefinition RECYCLE
+        +run_migrations(db)
+    }
+
+    class CoreError {
+        +BadRequest(String)
+        +Unauthorized
+        +Forbidden
+        +NotFound
+        +Conflict(String)
+        +Io(io~Error~)
+        +Internal(String)
+        +status_code() StatusCode
+        +code() u16
+    }
+
+    class UserRecord {
+        +u64 id
+        +String username
+        +String password_hash
+        +Role role
+        +u64 created_at
+    }
+    class Role {
+        Admin
+        User
+    }
+    class Session {
+        +Uuid token
+        +u64 user_id
+        +u64 created_at
+        +u64 expires_at
+        +u64 last_seen
+    }
+    class SessionStore {
+        -RwLock~HashMap~ sessions
+        +create(user_id) Session
+        +get_valid(token) Option~Session~
+        +renew(session)
+        +remove(token)
+        +cleanup_expired()
+        +record_failure(ip) bool
+    }
+    class AuthService {
+        -Arc~Db~ db
+        -SessionStore sessions
+        +login(username, password) Result~Session~
+        +logout(token)
+        +change_password()
+    }
+
+    class StorageRoot {
+        +Uuid id
+        +String label
+        +PathBuf path
+        +bool readonly
+    }
+    class DiskInfo {
+        +String name
+        +String mount_point
+        +u64 total_bytes
+        +u64 available_bytes
+        +u64 fs_type
+    }
+    class FileEntry {
+        +String name
+        +String rel_path
+        +bool is_dir
+        +u64 size
+        +u64 modified_at
+    }
+    class RecycleEntry {
+        +u64 id
+        +String original_path
+        +String trash_name
+        +u64 deleted_at
+    }
+    class StorageService {
+        +list_roots() Vec~StorageRoot~
+        +add_root(path, label) Result~StorageRoot~
+        +remove_root(id)
+        +list_disks() Vec~DiskInfo~
+        +usage(root_id, path) UsageStat
+    }
+    class FileService {
+        +list(root_id, rel_path) Vec~FileEntry~
+        +open_read(root_id, rel_path) Result~File, Range~
+        +write(root_id, rel_path, stream)
+        +mkdir(root_id, rel_path)
+        +rename(root_id, rel_path, new_name)
+        +move(root_id, src, dest_dir)
+        +delete_to_trash(root_id, rel_path) RecycleEntry
+        +list_trash() Vec~RecycleEntry~
+        +restore(entry_id)
+        +purge(entry_id)
+    }
+    class PathGuard {
+        +resolve(root, rel_path) Result~PathBuf~
+        -normalize() 
+        -reject_traversal()
+        -check_symlink_escape()
+    }
+    class ShareRecord {
+        +String token
+        +Uuid root_id
+        +String rel_path
+        +bool is_dir
+        +Option~String~ password_hash
+        +Option~u64~ expires_at
+        +u64 created_at
+    }
+    class ShareService {
+        +create(root_id, path, expires_in, password) ShareRecord
+        +list() Vec~ShareRecord~
+        +revoke(token)
+        +validate(token, password) Result~ShareRecord~
+        +cleanup_expired()
+    }
+
+    class Module {
+        <<trait>>
+        +id() str
+        +enabled(cfg) bool
+        +init(ctx)
+        +router() Option~Router~
+        +spawn_tasks(ctx) Vec~JoinHandle~
+        +shutdown()
+    }
+    class ModuleRegistry {
+        -Vec~Box~dyn Module~~ modules
+        +new(cfg, factory) ModuleRegistry
+        +routers() Vec~Router~
+        +shutdown_all()
+    }
+    class PhotosModuleStub {
+        占位，默认 disabled
+    }
+    class MediaModuleStub {
+        占位，默认 disabled
+    }
+
+    %% ===== 关系 =====
+    VhnasServer --> AppState : 使用
+    AppState o-- AuthService
+    AppState o-- StorageService
+    AppState o-- FileService
+    AppState o-- ShareService
+    AppState o-- SessionStore
+    AppState o-- Db
+    AppState o-- Config
+
+    AuthService --> UserRecord : 校验/管理
+    AuthService --> SessionStore : 持有
+    SessionStore o-- Session : 上限64, 内存态
+    AuthService --> Db : 读写 USERS 表
+    AuthService ..> CoreError : 返回
+
+    StorageService o-- StorageRoot : 管理
+    StorageService --> Db : CONFIG
+    StorageService --> DiskInfo : 生成(sysinfo)
+    FileService ..> PathGuard : 每次路径访问必须经过
+    FileService --> FileEntry : 产出
+    FileService --> RecycleEntry : 删除时写入
+    FileService --> Db : RECYCLE 表
+    StorageService ..> CoreError : 返回
+    FileService ..> CoreError : 返回
+
+    ShareService o-- ShareRecord : 管理
+    ShareService --> Db : SHARES 表
+    ShareService --> FileService : 范围校验
+    ShareService ..> CoreError : 返回
+
+    Module <|.. ModuleRegistry : 组合
+    Module <|.. PhotosModuleStub : v0.1 占位
+    Module <|.. MediaModuleStub : v0.1 占位
+    ModuleRegistry --> ModulesConfig : 开关判断

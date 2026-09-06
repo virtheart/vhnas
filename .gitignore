@@ -1,0 +1,6 @@
+/target
+Cargo.lock.bak
+*.redb
+data/
+.DS_Store
+.tmdb.local.env

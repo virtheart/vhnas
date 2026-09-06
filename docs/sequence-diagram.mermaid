@@ -1,0 +1,71 @@
+sequenceDiagram
+    autonumber
+    participant C as 客户端(浏览器/WebDAV)
+    participant R as axum Router
+    participant L as middleware::log
+    participant A as middleware::auth
+    participant H as Handler(api_files)
+    participant PG as PathGuard
+    participant FS as FileService
+    participant SS as SessionStore
+    participant DB as Db(redb)
+    participant OS as tokio::fs
+
+    Note over C,OS: 场景1：列目录 GET /api/files?root_id=&path=/docs
+    C->>R: GET /api/files (Cookie: vhnas_session=tok)
+    R->>L: 请求进入
+    L->>A: 记录开始时间, next()
+    A->>SS: get_valid(token)
+    SS-->>A: Some(session) / 过期→401
+    A->>A: 滑动续期 expires_at=now+24h
+    A->>H: 放行(extensions 注入 AuthUser)
+    H->>FS: list(root_id, "/docs")
+    FS->>PG: resolve(root, "/docs")
+    PG->>PG: 归一化/拒绝".." /canonicalize 校验仍在 root 内
+    PG-->>FS: Ok(abs_path)
+    FS->>OS: read_dir(abs_path)
+    OS-->>FS: 目录项流(即用即弃,不缓存)
+    FS-->>H: Vec<FileEntry>(仅元数据)
+    H-->>C: 200 {"code":0,"data":[FileEntry...]}
+
+    Note over C,OS: 场景2：登录 POST /api/auth/login
+    C->>R: POST /api/auth/login {username,password}
+    R->>H: api_auth::login
+    H->>H: AuthService.login (argon2 验证, spawn_blocking)
+    H->>SS: create(user_id) 生成 Session
+    H-->>C: Set-Cookie + {token,expires_at}
+    Note over H,SS: 连续失败5次→锁定5分钟(record_failure)
+
+    Note over C,OS: 场景3：下载 GET /api/files/content (Range)
+    C->>R: GET /api/files/content?root_id=&path=
+    R->>H: api_files::download
+    H->>FS: open_read(root_id, path)
+    FS->>PG: resolve
+    PG-->>FS: abs_path
+    FS->>OS: File::open + seek(range.start)
+    loop 64KB chunk 流式
+        FS->>OS: read chunk
+        FS-->>C: body chunk (无全文缓冲)
+    end
+
+    Note over C,OS: 场景4：删除→回收站 DELETE /api/files
+    C->>R: DELETE /api/files?root_id=&path=
+    R->>H: api_files::delete
+    H->>FS: delete_to_trash(root_id, path)
+    FS->>PG: resolve
+    PG-->>FS: abs_path
+    FS->>OS: mv → trash/{uuid}_{name}
+    FS->>DB: 写事务: RECYCLE 表 insert(RecycleEntry)
+    DB-->>FS: Ok
+    FS-->>H: RecycleEntry
+    H-->>C: 200 {"code":0}
+
+    Note over C,OS: 场景5：WebDAV PROPFIND /dav/path
+    C->>R: PROPFIND /dav/docs
+    R->>H: webdav::propfind
+    H->>H: Basic 认证(admin+密码, argon2)
+    H->>FS: list(root_id, rel_path)
+    FS->>PG: resolve
+    PG-->>FS: abs_path
+    FS-->>H: Vec<FileEntry>
+    H-->>C: 207 Multistatus XML

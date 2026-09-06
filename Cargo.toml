@@ -1,0 +1,65 @@
+[workspace]
+resolver = "2"
+members = ["crates/vhnas-core", "crates/vhnas"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["VhNAS Team"]
+
+[workspace.dependencies]
+# ---- core ----
+tokio = { version = "1", default-features = false, features = [
+    "rt-multi-thread",
+    "macros",
+    "net",
+    "fs",
+    "io-util",
+    "time",
+    "signal",
+    "sync",
+] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+redb = "4.2"
+argon2 = "0.5"
+# rand_core：share token 生成的随机源（argon2 / password-hash 传递依赖，无新增编译单元）
+rand_core = { version = "0.6", features = ["getrandom"] }
+uuid = { version = "1", default-features = false, features = ["v4", "serde"] }
+tracing = "0.1"
+sysinfo = { version = "0.37", default-features = false, features = [
+    "system",
+    "disk",
+    "serde",
+] }
+# ---- bin ----
+axum = { version = "0.8", default-features = false, features = [
+    "http1",
+    "tokio",
+    "json",
+    "query",
+    "form",
+] }
+tower = "0.5"
+askama = "0.14"
+rust-embed = { version = "8", features = ["compression"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = [
+    "fmt",
+    "env-filter",
+] }
+httpdate = "1"
+percent-encoding = "2"
+# 直接依赖 bytes / http-body / futures-core：仅为引用 axum 已有的传递依赖类型
+# （Body 帧读取 / Stream 实现），不会向 cargo tree 引入任何新 crate
+bytes = "1"
+http-body = "1"
+http-body-util = "0.1"
+futures-core = "0.3"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"

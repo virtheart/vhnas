@@ -1,0 +1,18 @@
+[package]
+name = "vhnas-core"
+description = "VhNAS 核心库：持久化、服务层、路径安全与工具组件（无 HTTP 依赖）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+redb = { workspace = true }
+argon2 = { workspace = true }
+rand_core = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }
+sysinfo = { workspace = true }
