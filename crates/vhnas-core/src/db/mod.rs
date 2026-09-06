@@ -6,6 +6,10 @@
 pub mod migrate;
 pub mod schema;
 
+/// redb `Database` 的透传别名：bin 层不直接依赖 redb crate，
+/// 需要操作底层 `Db::raw()` 时使用本别名（如 META 标记写入）。
+pub type DatabaseAlias = redb::Database;
+
 use crate::error::{map_internal, CoreError};
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 use std::path::Path;

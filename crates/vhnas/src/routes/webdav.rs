@@ -82,6 +82,17 @@ pub async fn dav_entry(
     // 客户端常以尾斜杠形式请求集合（如 /dav/{root}/docs/），统一归一化，
     // 避免 href 拼接出现 `//` 双斜杠（macOS webdavd / Finder 敏感）。
     let rel = rel.trim_end_matches('/').to_string();
+    // 上传上限可配置（Q4：默认 5 GiB，ServerConfig.webdav_max_upload_bytes）
+    let max_upload = {
+        let cfg = state.config.read().unwrap_or_else(|p| p.into_inner());
+        cfg.server.webdav_max_upload_bytes
+    };
+    // 仅小 body 方法预读（PROPFIND/LOCK 请求体极小）；PUT 走流式写盘
+    //（IO 红线：64KB chunk，禁止整文件缓冲——5GiB 上限下整读会击穿内存预算）
+    if method == "PUT" {
+        let body = req.into_body();
+        return dav_put(&state, &root_id, &rel, body, max_upload).await;
+    }
     let body_bytes = read_body_limited(req.into_body(), 64 * 1024 * 1024).await;
 
     match method.as_str() {
@@ -101,7 +112,6 @@ pub async fn dav_entry(
         "PROPFIND" => propfind(&state, &headers, &root_id, &rel, &body_bytes).await,
         "GET" => dav_get(&state, &root_id, &rel, false).await,
         "HEAD" => dav_get(&state, &root_id, &rel, true).await,
-        "PUT" => dav_put(&state, &root_id, &rel, body_bytes).await,
         "MKCOL" => dav_mkcol(&state, &root_id, &rel).await,
         "DELETE" => dav_delete(&state, &root_id, &rel).await,
         "COPY" => dav_copy_move(&state, &headers, &root_id, &rel, false).await,
@@ -395,7 +405,16 @@ async fn dav_get(state: &AppState, root_id: &str, rel: &str, head_only: bool) ->
     resp
 }
 
-async fn dav_put(state: &AppState, root_id: &str, rel: &str, body: Vec<u8>) -> Response {
+/// WebDAV PUT：64KB chunk 流式写临时文件 → rename 原子替换（IO 红线；
+/// 5GiB 上限下禁止整文件缓冲）。超限返回 413 并清理临时文件。
+async fn dav_put(
+    state: &AppState,
+    root_id: &str,
+    rel: &str,
+    body: Body,
+    max_bytes: u64,
+) -> Response {
+    use http_body_util::BodyExt;
     if root_id.is_empty() || rel.is_empty() {
         return StatusCode::BAD_REQUEST.into_response();
     }
@@ -419,8 +438,58 @@ async fn dav_put(state: &AppState, root_id: &str, rel: &str, body: Vec<u8>) -> R
     if full.is_dir() {
         return StatusCode::CONFLICT.into_response();
     }
-    match std::fs::write(&full, &body) {
-        Ok(_) => StatusCode::CREATED.into_response(),
+    // 临时名（与 FileService 同语义：.vhnas_tmp_ 前缀，PROPFIND/列表会跳过）
+    let tmp_path = full.with_file_name(format!(
+        ".vhnas_tmp_{}_{}",
+        std::process::id(),
+        full.file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "upload".to_string())
+    ));
+    // async 循环逐帧读 body（帧大小 ≈ 16-64KB），每帧一次性同步写盘
+    //（syscall 级耗时，不阻塞 runtime；整文件永不驻留内存——IO 红线）
+    let write_result: Result<u64, CoreError> = async {
+        use std::io::Write;
+        let mut file = std::fs::File::create(&tmp_path)?;
+        let mut written: u64 = 0u64;
+        let mut body = body;
+        while let Some(frame) = body.frame().await {
+            let frame = match frame {
+                Ok(f) => f,
+                Err(e) => {
+                    let _ = std::fs::remove_file(&tmp_path);
+                    return Err(CoreError::Internal(format!("读取上传流失败：{e}")));
+                }
+            };
+            let data = match frame.into_data() {
+                Ok(d) => d,
+                Err(_) => continue,
+            };
+            written += data.len() as u64;
+            if written > max_bytes {
+                let _ = std::fs::remove_file(&tmp_path);
+                return Err(CoreError::BadRequest(format!(
+                    "上传超过上限（{} 字节）",
+                    max_bytes
+                )));
+            }
+            if let Err(e) = file.write_all(&data) {
+                let _ = std::fs::remove_file(&tmp_path);
+                return Err(CoreError::Io(e));
+            }
+        }
+        file.flush()?;
+        // 原子替换：临时文件 → 目标位置
+        std::fs::rename(&tmp_path, &full)?;
+        Ok(written)
+    }
+    .await;
+    match write_result {
+        Ok(n) => {
+            tracing::debug!(target: "vhnas::webdav", "PUT 完成：{rel}（{n} 字节）");
+            StatusCode::CREATED.into_response()
+        }
+        Err(CoreError::BadRequest(_)) => StatusCode::PAYLOAD_TOO_LARGE.into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }

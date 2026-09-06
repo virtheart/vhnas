@@ -8,6 +8,7 @@ pub mod api_settings;
 pub mod api_share;
 pub mod api_storage;
 pub mod api_system;
+pub mod api_wizard;
 pub mod web_pages;
 pub mod web_share;
 pub mod webdav;

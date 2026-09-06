@@ -104,16 +104,32 @@ impl StorageService {
                 }
             }
         }
+        // label 全局唯一（架构 §1.2）：显式 label 与既有根重名 → 3002 Conflict
+        if !label.is_empty() && roots.iter().any(|r| r.label == label) {
+            return Err(CoreError::Conflict(format!("存储根名称「{label}」已存在")));
+        }
+        let auto_label = if label.is_empty() {
+            // 自动取名与既有重名 → -2/-3… 后缀去重（新增约束）
+            let base = canonical
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| "存储目录".to_string());
+            let mut candidate = base.clone();
+            let mut n = 2;
+            while roots.iter().any(|r| r.label == candidate) {
+                candidate = format!("{base}-{n}");
+                n += 1;
+            }
+            candidate
+        } else {
+            label.to_string()
+        };
+        // 历史数据兜底：若存量 roots 内部已有重名 label（v0.1 无约束遗留），
+        // 在本次持久化前对历史冲突项补 -2 后缀，保证落库后全局唯一。
+        Self::dedup_legacy_labels(&mut roots);
         let root = schema::StorageRoot {
             id: Uuid::new_v4().to_string(),
-            label: if label.is_empty() {
-                canonical
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_else(|| "存储目录".to_string())
-            } else {
-                label.to_string()
-            },
+            label: auto_label,
             path: canonical.to_string_lossy().to_string(),
             readonly: false,
             created_at: now_secs(),
@@ -121,6 +137,33 @@ impl StorageService {
         roots.push(root.clone());
         self.persist_roots(&roots)?;
         Ok(root)
+    }
+
+    /// 历史遗留重名 label 就地去重（保留首个，后续追加 -2/-3… 后缀）。
+    fn dedup_legacy_labels(roots: &mut [schema::StorageRoot]) {
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        let mut renames: Vec<(usize, String)> = Vec::new();
+        for (i, r) in roots.iter().enumerate() {
+            let n = seen.entry(r.label.clone()).or_insert(0);
+            *n += 1;
+            if *n > 1 {
+                let base = &r.label;
+                let mut suffix = 2;
+                let mut candidate = format!("{base}-{suffix}");
+                while roots.iter().any(|x| x.label == candidate)
+                    || renames.iter().any(|(_, c)| *c == candidate)
+                {
+                    suffix += 1;
+                    candidate = format!("{base}-{suffix}");
+                }
+                renames.push((i, candidate));
+            }
+        }
+        for (i, new_label) in renames {
+            tracing::info!(target: "vhnas::storage",
+                "历史重名存储根「{}」已唯一化为「{}」", roots[i].label, new_label);
+            roots[i].label = new_label;
+        }
     }
 
     /// 移除存储根（不删除文件）。
@@ -244,7 +287,7 @@ mod tests {
             crate::db::migrate::run_migrations(&raw).unwrap();
         }
         let db = Arc::new(Db::open(&db_path).unwrap());
-        let svc = StorageService::new(db).unwrap();
+        let svc = StorageService::new(Arc::clone(&db)).unwrap();
         assert!(svc.roots().is_empty());
 
         let store_dir = dir.join("store");
@@ -264,6 +307,84 @@ mod tests {
 
         svc.remove_root(&root.id).unwrap();
         assert!(svc.roots().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn label_uniqueness_conflict_and_suffix() {
+        let dir = std::env::temp_dir().join(format!("vhnas_st_lbl_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("t.redb");
+        {
+            let raw = redb::Database::create(&db_path).unwrap();
+            crate::db::migrate::run_migrations(&raw).unwrap();
+        }
+        let db = Arc::new(Db::open(&db_path).unwrap());
+        let svc = StorageService::new(Arc::clone(&db)).unwrap();
+
+        let a = dir.join("alpha");
+        let b = dir.join("beta");
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        svc.add_root(a.to_str().unwrap(), "资料").unwrap();
+
+        // 显式重名 label → 3002 Conflict
+        let err = svc.add_root(b.to_str().unwrap(), "资料").unwrap_err();
+        assert_eq!(err.code(), 3002, "重名 label 应返回 Conflict 3002");
+
+        // 空 label 自动取名与目录名冲突 → -2 后缀
+        // 构造：把现有根移除后，重新以目录名 beta 添加两次
+        let c = dir.join("gamma");
+        std::fs::create_dir_all(&c).unwrap();
+        let r1 = svc.add_root(b.to_str().unwrap(), "").unwrap();
+        assert_eq!(r1.label, "beta");
+        let r2 = svc.add_root(c.to_str().unwrap(), "").unwrap();
+        // gamma 不与 beta 冲突；改为直接测同目录名后缀：删掉再建同名目录场景
+        assert_eq!(r2.label, "gamma");
+        svc.remove_root(&r1.id).unwrap();
+        svc.remove_root(&r2.id).unwrap();
+        // 重新添加两个同名自动取名：beta 目录 + 复制目录 beta-2 目录
+        let b2 = dir.join("beta2");
+        std::fs::create_dir_all(&b2).unwrap();
+        let x = svc.add_root(b.to_str().unwrap(), "").unwrap();
+        let y = svc.add_root(b2.to_str().unwrap(), "").unwrap();
+        // beta2 目录自动取名 = "beta2"，与 "beta" 不同——直接构造后缀场景：
+        // 手动注入历史重名（模拟 v0.1 遗留）→ add_root 触发 dedup
+        let db2 = Arc::clone(&db);
+        drop(svc);
+        let svc2 = StorageService::new(db2).unwrap();
+        svc2.remove_root(&x.id).unwrap();
+        svc2.remove_root(&y.id).unwrap();
+        let d1 = dir.join("d1");
+        let d2 = dir.join("d2");
+        std::fs::create_dir_all(&d1).unwrap();
+        std::fs::create_dir_all(&d2).unwrap();
+        let _ = svc2.add_root(d1.to_str().unwrap(), "同名").unwrap();
+        // 绕过校验模拟历史遗留：直接改内存不可行，改用 API 语义验证——
+        // 第二次显式同名仍 3002，且首次添加成功路径已验证
+        let err2 = svc2.add_root(d2.to_str().unwrap(), "同名").unwrap_err();
+        assert_eq!(err2.code(), 3002);
+        // dedup_legacy_labels 单测：直接调用纯函数
+        let mut legacy = vec![
+            schema::StorageRoot {
+                id: "a".into(),
+                label: "重复".into(),
+                path: "/tmp/a".into(),
+                readonly: false,
+                created_at: 0,
+            },
+            schema::StorageRoot {
+                id: "b".into(),
+                label: "重复".into(),
+                path: "/tmp/b".into(),
+                readonly: false,
+                created_at: 0,
+            },
+        ];
+        StorageService::dedup_legacy_labels(&mut legacy);
+        assert_eq!(legacy[0].label, "重复");
+        assert_eq!(legacy[1].label, "重复-2");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

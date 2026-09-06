@@ -35,6 +35,10 @@ pub fn build_router(state: Arc<AppState>) -> Router<()> {
         .route("/api/storage/usage", get(routes::api_storage::usage))
         .route("/api/settings/server", get(routes::api_settings::get_server).put(routes::api_settings::put_server))
         .route("/api/settings/modules", get(routes::api_settings::get_modules).put(routes::api_settings::put_modules))
+        .route("/api/settings/security", get(routes::api_settings::get_security).put(routes::api_settings::put_security))
+        // 初始化向导（v0.5 §1.6；status 免登录）
+        .route("/api/wizard/status", get(routes::api_wizard::status))
+        .route("/api/wizard/complete", post(routes::api_wizard::complete))
         .route("/api/system/status", get(routes::api_system::status))
         .route("/api/system/metrics", get(routes::api_system::metrics))
         .route("/api/shares", get(routes::api_share::list).post(routes::api_share::create))

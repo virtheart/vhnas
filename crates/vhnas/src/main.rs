@@ -104,6 +104,11 @@ fn run(data_dir: PathBuf) -> Result<(), String> {
         started_at: std::time::Instant::now(),
     });
 
+    // 首启检测：admin 是否仍为默认密码 → META default_password（§1.6 向导前置）
+    if let Err(e) = routes::api_wizard::detect_default_password(&app_state) {
+        tracing::warn!(target: "vhnas", "向导首启检测失败：{e}");
+    }
+
     // 后台：会话/分享过期清理（每 5 分钟）
     let sweep_state = app_state.clone();
     tokio::runtime::Builder::new_multi_thread()

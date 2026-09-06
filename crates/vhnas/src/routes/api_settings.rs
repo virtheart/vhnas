@@ -95,3 +95,68 @@ pub async fn put_modules(
         ));
     }wrap(Ok(json!({"ok": true})))
 }
+
+/// GET /api/settings/security —— 读取安全策略（v0.5 §1.7）
+pub async fn get_security(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if let Err(e) = require(&state, &headers) {
+        return *e;
+    }
+    // 热生效值以 AuthService 内 RwLock 为准
+    wrap(Ok(json!(state.auth.security())))
+}
+
+#[derive(Deserialize)]
+pub struct PutSecurityBody {
+    pub session_timeout_secs: Option<u64>,
+    pub max_login_failures: Option<u32>,
+    pub lockout_secs: Option<u64>,
+}
+
+/// PUT /api/settings/security —— 更新安全策略，立即热生效（RwLock），并持久化。
+pub async fn put_security(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(b): Json<PutSecurityBody>,
+) -> Response {
+    if let Err(e) = require(&state, &headers) {
+        return *e;
+    }
+    let result = (|| -> Result<serde_json::Value, CoreError> {
+        // 校验（参数段 2xxx）
+        if let Some(t) = b.session_timeout_secs {
+            if !(60..=30 * 24 * 3600).contains(&t) {
+                return Err(CoreError::BadRequest(
+                    "会话超时应介于 60 秒 ~ 30 天".into(),
+                ));
+            }
+        }
+        if let Some(n) = b.max_login_failures {
+            if !(1..=100).contains(&n) {
+                return Err(CoreError::BadRequest("登录失败阈值应介于 1 ~ 100".into()));
+            }
+        }
+        if let Some(l) = b.lockout_secs {
+            if !(10..=24 * 3600).contains(&l) {
+                return Err(CoreError::BadRequest("锁定时长应介于 10 秒 ~ 24 小时".into()));
+            }
+        }
+        // 部分更新：仅覆盖提供的字段
+        let mut cfg = state.auth.security();
+        if let Some(t) = b.session_timeout_secs {
+            cfg.session_timeout_secs = t;
+        }
+        if let Some(n) = b.max_login_failures {
+            cfg.max_login_failures = n;
+        }
+        if let Some(l) = b.lockout_secs {
+            cfg.lockout_secs = l;
+        }
+        // 先热生效，再持久化（DB 失败仅告警，内存值仍为最新——语义：热生效优先）
+        state.auth.update_security(cfg.clone());
+        let mut full = state.config.write().unwrap_or_else(|p| p.into_inner());
+        full.security = cfg.clone();
+        full.save_security(&state.db)?;
+        Ok(json!(cfg))
+    })();
+    wrap(result)
+}
