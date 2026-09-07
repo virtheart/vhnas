@@ -44,6 +44,15 @@ pub fn build_router(state: Arc<AppState>) -> Router<()> {
         // 缩略图（V03：文件管理任意图像复用；命中零解码）
         .route("/api/thumbs", get(routes::api_thumbs::get_thumb))
         .route("/api/thumbs/status", get(routes::api_thumbs::cache_status))
+        // 照片模块（V05：handler 内做模块开关守卫 + 登录校验）
+        .route("/api/photos/dirs", get(routes::api_photos::list_dirs).post(routes::api_photos::add_dir))
+        .route("/api/photos/dirs/{id}", delete(routes::api_photos::remove_dir))
+        .route("/api/photos/dirs/{id}/scan", post(routes::api_photos::rescan_dir))
+        .route("/api/photos/timeline", get(routes::api_photos::timeline))
+        .route("/api/photos/folder", get(routes::api_photos::folder))
+        .route("/api/photos/photo/{id}", get(routes::api_photos::photo_detail))
+        .route("/api/photos/thumb", get(routes::api_photos::thumb))
+        .route("/api/photos/share", post(routes::api_photos::share))
         .route("/api/shares", get(routes::api_share::list).post(routes::api_share::create))
         .route("/api/shares/{token}", delete(routes::api_share::revoke))
         // 桌面偏好与壁纸（增补决议 #1）

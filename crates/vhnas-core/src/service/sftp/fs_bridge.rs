@@ -116,7 +116,11 @@ fn fs_err(e: CoreError) -> StatusCode {
         CoreError::Forbidden => StatusCode::PermissionDenied,
         CoreError::BadRequest(_) => StatusCode::BadMessage,
         CoreError::Conflict(_) => StatusCode::Failure,
-        CoreError::Io(_) | CoreError::Internal(_) | CoreError::Unauthorized => StatusCode::Failure,
+        CoreError::Io(_)
+        | CoreError::Internal(_)
+        | CoreError::Unauthorized
+        | CoreError::PhotoDirUnreachable(_)
+        | CoreError::UnsupportedFormat(_) => StatusCode::Failure,
     }
 }
 

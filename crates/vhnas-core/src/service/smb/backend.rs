@@ -79,7 +79,10 @@ fn to_smb_err(e: CoreError) -> SmbError {
         CoreError::BadRequest(_) => SmbError::NameInvalid,
         CoreError::Conflict(_) => SmbError::Exists,
         CoreError::Io(io) => SmbError::Io(io),
-        CoreError::Internal(_) | CoreError::Unauthorized => {
+        CoreError::Internal(_)
+        | CoreError::Unauthorized
+        | CoreError::PhotoDirUnreachable(_)
+        | CoreError::UnsupportedFormat(_) => {
             SmbError::Io(std::io::Error::other("internal error"))
         }
     }

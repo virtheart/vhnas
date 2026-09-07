@@ -134,6 +134,19 @@ fn run(data_dir: PathBuf) -> Result<(), String> {
         &config.server,
     )?;
 
+    // 照片模块服务（V05）：无论开关都装配（handler 侧守卫）；
+    // 启用时启动后台扫描循环（需 tokio 上下文，包 block_on）。
+    let photos_enabled = config.modules.photos;
+    let photos = Arc::new(vhnas_core::photos::PhotosService::new(
+        db.clone(),
+        data_dir.clone(),
+    ));
+    if photos_enabled {
+        let photos_ref = Arc::clone(&photos);
+        rt.block_on(async move { photos_ref.start().await });
+        tracing::info!(target: "vhnas::photos", "照片模块已启用，后台扫描循环已启动");
+    }
+
     let port = config.server.port;
     let bind = config.server.bind_addr.clone();
     let app_state = Arc::new(state::AppState {
@@ -144,6 +157,7 @@ fn run(data_dir: PathBuf) -> Result<(), String> {
         files,
         shares,
         thumbs,
+        photos: photos.clone(),
         conns,
         #[cfg(feature = "sftp")]
         sftp,
@@ -173,7 +187,15 @@ fn run(data_dir: PathBuf) -> Result<(), String> {
                     }
                 }
             });
-            server::serve(app_state, &bind, port).await
+            // 优雅停机：先停照片扫描（abort），再等 HTTP server 退出
+            let photos_stop = Arc::clone(&app_state.photos);
+            let serve = server::serve(app_state, &bind, port);
+            let (serve_result,) = tokio::join!(async {
+                let r = serve.await;
+                photos_stop.shutdown().await;
+                r
+            },);
+            serve_result
         })
 }
 

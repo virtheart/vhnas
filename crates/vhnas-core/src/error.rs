@@ -2,7 +2,8 @@
 //!
 //! core 层所有可失败操作只返回 `Result<T, CoreError>`；bin 层负责把
 //! 错误映射为 HTTP 状态码 + 统一响应信封。错误码分段：
-//! 1xxx 认证 / 2xxx 参数 / 3xxx 存储·文件 / 9xxx 内部错误。
+//! 1xxx 认证 / 2xxx 参数 / 3xxx 存储·文件 / 5xxx 照片模块（v0.5）/
+//! 9xxx 内部错误。
 
 use std::fmt;
 
@@ -23,6 +24,10 @@ pub enum CoreError {
     Io(std::io::Error),
     /// 其他内部错误（HTTP 500）
     Internal(String),
+    /// 照片目录不可达（5xxx 段，v0.5；HTTP 422 语义化告知管理动作）
+    PhotoDirUnreachable(String),
+    /// 不支持的图像格式（5xxx 段，v0.5；HTTP 415）
+    UnsupportedFormat(String),
 }
 
 impl CoreError {
@@ -37,6 +42,9 @@ impl CoreError {
             CoreError::Conflict(_) => 3002,
             CoreError::Io(_) => 9001,
             CoreError::Internal(_) => 9002,
+            // 照片模块 5xxx 段（v0.5 任务表 V05）
+            CoreError::PhotoDirUnreachable(_) => 5001,
+            CoreError::UnsupportedFormat(_) => 5002,
         }
     }
 
@@ -50,6 +58,9 @@ impl CoreError {
             CoreError::NotFound => 404,
             CoreError::Conflict(_) => 409,
             CoreError::Io(_) | CoreError::Internal(_) => 500,
+            // 422 Unprocessable Content / 415 Unsupported Media Type
+            CoreError::PhotoDirUnreachable(_) => 422,
+            CoreError::UnsupportedFormat(_) => 415,
         }
     }
 
@@ -64,6 +75,8 @@ impl CoreError {
             CoreError::Conflict(msg) => format!("资源冲突：{msg}"),
             CoreError::Io(e) => format!("文件读写失败：{e}"),
             CoreError::Internal(msg) => format!("内部错误：{msg}"),
+            CoreError::PhotoDirUnreachable(msg) => format!("照片目录不可达：{msg}"),
+            CoreError::UnsupportedFormat(msg) => format!("不支持的图像格式：{msg}"),
         }
     }
 }
@@ -112,5 +125,10 @@ mod tests {
             500
         );
         assert_eq!(CoreError::Internal("z".into()).code(), 9002);
+        // 照片模块 5xxx 段（v0.5）
+        assert_eq!(CoreError::PhotoDirUnreachable("x".into()).code(), 5001);
+        assert_eq!(CoreError::PhotoDirUnreachable("x".into()).status(), 422);
+        assert_eq!(CoreError::UnsupportedFormat("y".into()).code(), 5002);
+        assert_eq!(CoreError::UnsupportedFormat("y".into()).status(), 415);
     }
 }

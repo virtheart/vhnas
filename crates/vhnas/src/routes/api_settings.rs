@@ -104,7 +104,7 @@ pub async fn get_modules(State(state): State<Arc<AppState>>, headers: HeaderMap)
     let cfg = state.config.read().unwrap_or_else(|p| p.into_inner()).clone();
     wrap(Ok(json!({
         "modules": cfg.modules,
-        "note": "照片/影视模块 v0.5+ 提供，当前不可开启"
+        "note": "照片模块 v0.5 可开启；影视模块 v1.0 提供"
     })))
 }
 
@@ -114,7 +114,9 @@ pub struct PutModulesBody {
     pub media: Option<bool>,
 }
 
-/// PUT /api/settings/modules —— v0.1 拒绝开启（模块未内置）
+/// PUT /api/settings/modules —— photos 可开启（V05 转正）；media 仍拒绝。
+/// photos 开关热生效（PhotosService::start 幂等；关闭仅停路由守卫，
+/// 扫描循环随下次重启收敛——模块开关属低频操作，语义可接受）。
 pub async fn put_modules(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -123,11 +125,28 @@ pub async fn put_modules(
     if let Err(e) = require(&state, &headers) {
         return *e;
     }
-    if b.photos == Some(true) || b.media == Some(true) {
+    if b.media == Some(true) {
         return super::api_result::err(&CoreError::BadRequest(
-            "照片/影视模块将在 v0.5+ 提供，v0.1 无法开启".into(),
+            "影视模块将在 v1.0 提供".into(),
         ));
-    }wrap(Ok(json!({"ok": true})))
+    }
+    if let Some(photos) = b.photos {
+        let db = state.db.clone();
+        let result = (|| -> Result<(), CoreError> {
+            let mut cfg = state.config.write().unwrap_or_else(|p| p.into_inner());
+            cfg.modules.photos = photos;
+            cfg.save_modules(&db)?;
+            Ok(())
+        })();
+        if let Err(e) = result {
+            return super::api_result::err(&e);
+        }
+        if photos {
+            let svc = Arc::clone(&state.photos);
+            tokio::spawn(async move { svc.start().await });
+        }
+    }
+    wrap(Ok(json!({"ok": true})))
 }
 
 /// GET /api/settings/security —— 读取安全策略（v0.5 §1.7）

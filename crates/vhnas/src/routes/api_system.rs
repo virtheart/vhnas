@@ -63,6 +63,37 @@ pub async fn status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> R
     });
     #[cfg(not(feature = "smb"))]
     let smb_status = serde_json::Value::Null;
+    // 照片模块状态（V05：开关 + 索引照片数 + 目录扫描态）
+    let photos_enabled = state
+        .config
+        .read()
+        .map(|c| c.modules.photos)
+        .unwrap_or(false);
+    let (photo_dirs, photo_count) = if photos_enabled {
+        let dirs = state.photos.list_dirs().unwrap_or_default();
+        let count = state.photos.index.photo_count().unwrap_or(0);
+        (
+            dirs.into_iter()
+                .map(|d| {
+                    json!({
+                        "id": d.id,
+                        "label": d.label,
+                        "scan_state": d.scan_state,
+                        "file_count": d.file_count,
+                        "last_scan_at": d.last_scan_at,
+                    })
+                })
+                .collect::<Vec<_>>(),
+            count,
+        )
+    } else {
+        (Vec::new(), 0)
+    };
+    let photos_status = json!({
+        "enabled": photos_enabled,
+        "photo_count": photo_count,
+        "dirs": photo_dirs,
+    });
     wrap(Ok(json!({
         "version": VERSION,
         "uptime_secs": uptime,
@@ -77,6 +108,7 @@ pub async fn status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> R
         },
         "sftp": sftp_status,
         "smb": smb_status,
+        "photos": photos_status,
     })))
 }
 
