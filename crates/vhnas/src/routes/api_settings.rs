@@ -37,6 +37,12 @@ pub struct PutServerBody {
     pub sftp_enabled: Option<bool>,
     /// SFTP 监听端口（默认 8323）
     pub sftp_port: Option<u16>,
+    /// SMB 开关（V07；重启进程生效；还需 smb_mode=crate 与 VHNAS_SMB_PASSWORD）
+    pub smb_enabled: Option<bool>,
+    /// SMB 监听端口（默认 8445）
+    pub smb_port: Option<u16>,
+    /// SMB 路由（crate|system|off；V07 仅实现 crate 与 off）
+    pub smb_mode: Option<String>,
 }
 
 /// PUT /api/settings/server（改端口提示需重启生效）
@@ -68,6 +74,21 @@ pub async fn put_server(
                 return Err(CoreError::BadRequest("SFTP 端口非法".into()));
             }
             cfg.server.sftp_port = port;
+        }
+        if let Some(en) = b.smb_enabled {
+            cfg.server.smb_enabled = en;
+        }
+        if let Some(port) = b.smb_port {
+            if port < 1 {
+                return Err(CoreError::BadRequest("SMB 端口非法".into()));
+            }
+            cfg.server.smb_port = port;
+        }
+        if let Some(mode) = b.smb_mode {
+            if !matches!(mode.as_str(), "crate" | "system" | "off") {
+                return Err(CoreError::BadRequest("smb_mode 仅支持 crate|system|off".into()));
+            }
+            cfg.server.smb_mode = mode;
         }
         cfg.save_server(&db)?;
         Ok(json!({"server": cfg.server.clone(), "note": "端口/地址/SFTP 开关修改需重启进程生效"}))

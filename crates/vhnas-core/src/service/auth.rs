@@ -64,6 +64,12 @@ pub struct AuthService {
 }
 
 impl AuthService {
+    /// 底层 DB 句柄（SMB 认证桥接读取 admin PHC 串等内部消费方使用）。
+    #[must_use]
+    pub fn db(&self) -> &Arc<Db> {
+        &self.db
+    }
+
     /// 构建认证服务。
     #[must_use]
     pub fn new(db: Arc<Db>, security: SecurityConfig) -> Self {

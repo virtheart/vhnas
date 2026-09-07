@@ -15,6 +15,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 #[cfg(feature = "sftp")]
 use vhnas_core::service::sftp::SftpService;
+#[cfg(feature = "smb")]
+use vhnas_core::service::smb::SmbService;
 use vhnas_core::config::Config;
 use vhnas_core::db::Db;
 use vhnas_core::service::{AuthService, FileService, ShareService, StorageService, ThumbnailService};
@@ -121,6 +123,17 @@ fn run(data_dir: PathBuf) -> Result<(), String> {
         &config.server,
     )?;
 
+    // SMB 服务（V07，feature smb）：smb_mode=crate 且 smb_enabled 时随进程启动；
+    // off / system 路由不启动本服务（system 降级引导为 no-go 分支备料，暂缓）。
+    #[cfg_attr(not(feature = "smb"), allow(unused_variables))]
+    let smb = vhnas_smb_start(
+        &rt,
+        auth.clone(),
+        storage.clone(),
+        conns.clone(),
+        &config.server,
+    )?;
+
     let port = config.server.port;
     let bind = config.server.bind_addr.clone();
     let app_state = Arc::new(state::AppState {
@@ -134,6 +147,8 @@ fn run(data_dir: PathBuf) -> Result<(), String> {
         conns,
         #[cfg(feature = "sftp")]
         sftp,
+        #[cfg(feature = "smb")]
+        smb,
         data_dir: data_dir.clone(),
         started_at: std::time::Instant::now(),
     });
@@ -206,3 +221,53 @@ fn vhnas_sftp_start(
 /// 裁剪构建下的 SFTP 占位类型（AppState.sftp 字段在无 feature 时被 cfg 掉）。
 #[cfg(not(feature = "sftp"))]
 struct SftpPlaceholder;
+
+/// 构建 SMB 服务并按开关启动（feature `smb`）。
+///
+/// 路由：`smb_mode == "crate"` 且 `smb_enabled` → 随进程启动；
+/// 其余（off / system）不启动。凭据经 `VHNAS_SMB_PASSWORD` 环境变量 +
+/// argon2 校验（见 smb::auth 模块文档），缺失/不符时 SMB 拒启但进程继续
+/// （HTTP 管理面不受影响——SMB 失败不致命）。
+#[cfg(feature = "smb")]
+fn vhnas_smb_start(
+    rt: &tokio::runtime::Runtime,
+    auth: Arc<AuthService>,
+    storage: Arc<StorageService>,
+    conns: Arc<ConnRegistry>,
+    server_cfg: &vhnas_core::config::ServerConfig,
+) -> Result<Arc<SmbService>, String> {
+    let smb = Arc::new(SmbService::new(auth, storage, conns));
+    let mode_ok = server_cfg.smb_mode == "crate";
+    if server_cfg.smb_enabled && mode_ok {
+        rt.block_on(async { smb.start(server_cfg).await })
+            .map_err(|e| {
+                tracing::warn!(target: "vhnas", "SMB 启动失败（进程继续，HTTP 管理面不受影响）：{e}");
+                e.to_string()
+            })
+            .ok();
+    } else if server_cfg.smb_enabled && !mode_ok {
+        tracing::info!(
+            target: "vhnas",
+            "SMB 未随进程启动：smb_mode={}（仅 crate 路由由本服务承载）",
+            server_cfg.smb_mode
+        );
+    }
+    Ok(smb)
+}
+
+/// 无 smb feature 的裁剪构建：SMB 永不启动，返回占位 Arc。
+#[cfg(not(feature = "smb"))]
+#[allow(clippy::needless_pass_by_value)]
+fn vhnas_smb_start(
+    _rt: &tokio::runtime::Runtime,
+    _auth: Arc<AuthService>,
+    _storage: Arc<StorageService>,
+    _conns: Arc<ConnRegistry>,
+    _server_cfg: &vhnas_core::config::ServerConfig,
+) -> Result<Arc<SmbPlaceholder>, String> {
+    Ok(Arc::new(SmbPlaceholder))
+}
+
+/// 裁剪构建下的 SMB 占位类型（AppState.smb 字段在无 feature 时被 cfg 掉）。
+#[cfg(not(feature = "smb"))]
+struct SmbPlaceholder;

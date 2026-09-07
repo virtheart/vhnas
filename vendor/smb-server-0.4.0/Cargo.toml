@@ -1,0 +1,44 @@
+# VhNAS local vendor of smb-server 0.4.0 (crates.io) — patched lib.rs only.
+# 依据 crates.io 归一化 Cargo.toml 重建；差异：
+# 1. 去掉 [workspace]（examples/minimal 路径未随 crate 发布，原文件引用会报错）；
+# 2. 移除 [profile.release]（workspace member 不允许自定义 profile，交由根 workspace）；
+# 3. tokio features 收敛（根 workspace 已有 tokio；vendor 独立解析时需 full 才能编译 tests）。
+[package]
+edition = "2024"
+rust-version = "1.95"
+name = "smb-server"
+version = "0.4.0"
+description = "SMB2/3 file-sharing server library with pluggable storage backends."
+license = "MIT"
+repository = "https://github.com/paltaio/rust-smb-server"
+
+[lib]
+name = "smb_server"
+path = "src/lib.rs"
+
+[features]
+default = ["localfs"]
+localfs = ["dep:cap-std"]
+
+[dependencies]
+aes = "0.8"
+async-trait = "0.1"
+binrw = "0.15"
+bytes = "1.7"
+cap-std = { version = "3", optional = true }
+cmac = "0.7"
+getrandom = "0.4"
+hmac = "0.12"
+md-5 = "0.10"
+md4 = "0.10"
+rc4 = "0.2"
+sha2 = "0.10"
+thiserror = "1"
+tokio = { version = "1.40", features = ["full"] }
+tracing = "0.1"
+uuid = { version = "1.10", features = ["v4"] }
+
+[dev-dependencies]
+hex = "0.4"
+tempfile = "3"
+tracing-subscriber = "0.3"

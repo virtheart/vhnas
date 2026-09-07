@@ -2530,8 +2530,6 @@ checksum = "b9be42f50aa861c555654aa3a37f52f4b1074bacf4e48fe0ef7fa584e80f1f0f"
 [[package]]
 name = "smb-server"
 version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2477432e1b2a282d71052cbf8a421dc962075391dcb1b22f7f1fac646c85c5f"
 dependencies = [
  "aes 0.8.4",
  "async-trait",
@@ -2928,6 +2926,8 @@ name = "vhnas-core"
 version = "0.1.0"
 dependencies = [
  "argon2 0.5.3",
+ "async-trait",
+ "bytes",
  "hex",
  "image",
  "md4 0.11.0",

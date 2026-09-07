@@ -4,6 +4,8 @@ use std::sync::{Arc, RwLock};
 use std::time::Instant;
 #[cfg(feature = "sftp")]
 use vhnas_core::service::sftp::SftpService;
+#[cfg(feature = "smb")]
+use vhnas_core::service::smb::SmbService;
 use vhnas_core::config::Config;
 use vhnas_core::db::Db;
 use vhnas_core::service::{AuthService, FileService, ShareService, StorageService, ThumbnailService};
@@ -25,6 +27,9 @@ pub struct AppState {
     /// SFTP 服务（V04，feature sftp；运行状态查询与未来启停 API）
     #[cfg(feature = "sftp")]
     pub sftp: Arc<SftpService>,
+    /// SMB 服务（V07，feature smb；运行状态查询）
+    #[cfg(feature = "smb")]
+    pub smb: Arc<SmbService>,
     /// 数据目录（trash / wallpaper / thumbnails / hostkey / db）
     pub data_dir: std::path::PathBuf,
     /// 进程启动时刻（运行时长统计）

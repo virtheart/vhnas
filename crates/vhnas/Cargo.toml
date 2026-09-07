@@ -32,6 +32,7 @@ http-body-util = { workspace = true }
 futures-core = { workspace = true }
 
 [features]
-# 默认全量产品：SFTP（V04）。`--no-default-features` 可构建 HTTP-only 裁剪版
-default = ["sftp"]
+# 默认全量产品：SFTP（V04）+ SMB（V07）。`--no-default-features` 可构建 HTTP-only 裁剪版
+default = ["sftp", "smb"]
 sftp = ["vhnas-core/sftp"]
+smb = ["vhnas-core/smb"]

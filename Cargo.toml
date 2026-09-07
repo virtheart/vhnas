@@ -71,6 +71,16 @@ rand = "0.10"
 russh-sftp = "2.4"
 # ---- POC spike（V01 gated，不进 release）----
 smb-server = "0.4"
+# V07 SMB backend 实现（ShareBackend 为 async trait；Handle::read 返回 Bytes）
+async-trait = "0.1"
+
+# ---- V07 本地 vendor 补丁 ----
+# crates.io smb-server 0.4.0 漏导出自定义 ShareBackend 所需类型
+# （SmbPath/SmbError/SmbResult/BackendCapabilities/FileTimes/ShutdownHandle），
+# vendor/ 内补 pub use 后经 patch 挂载；逻辑零改动。upstream 修复后可移除，
+# 详见 vendor/smb-server-0.4.0/VENDOR-NOTES.md。
+[patch.crates-io]
+smb-server = { path = "vendor/smb-server-0.4.0" }
 
 [profile.release]
 opt-level = "z"
