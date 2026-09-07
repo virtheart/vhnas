@@ -33,6 +33,10 @@ pub async fn get_server(State(state): State<Arc<AppState>>, headers: HeaderMap) 
 pub struct PutServerBody {
     pub bind_addr: Option<String>,
     pub port: Option<u16>,
+    /// SFTP 开关（V04；重启进程生效——SFTP 随进程启动，不做运行时热切换）
+    pub sftp_enabled: Option<bool>,
+    /// SFTP 监听端口（默认 8323）
+    pub sftp_port: Option<u16>,
 }
 
 /// PUT /api/settings/server（改端口提示需重启生效）
@@ -56,8 +60,17 @@ pub async fn put_server(
             }
             cfg.server.port = port;
         }
+        if let Some(en) = b.sftp_enabled {
+            cfg.server.sftp_enabled = en;
+        }
+        if let Some(port) = b.sftp_port {
+            if port < 1 {
+                return Err(CoreError::BadRequest("SFTP 端口非法".into()));
+            }
+            cfg.server.sftp_port = port;
+        }
         cfg.save_server(&db)?;
-        Ok(json!({"server": cfg.server.clone(), "note": "端口/地址修改需重启进程生效"}))
+        Ok(json!({"server": cfg.server.clone(), "note": "端口/地址/SFTP 开关修改需重启进程生效"}))
     })();
     wrap(result)
 }

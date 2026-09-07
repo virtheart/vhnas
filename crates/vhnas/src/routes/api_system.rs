@@ -47,6 +47,14 @@ pub async fn status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> R
         .read()
         .map(|c| c.modules.thumb_cache_mb)
         .unwrap_or(1024);
+    // SFTP 服务状态（V04；无 feature 裁剪构建返回 null）
+    #[cfg(feature = "sftp")]
+    let sftp_status = json!({
+        "running": state.sftp.is_running().await,
+        "port": state.sftp.bound_port().await,
+    });
+    #[cfg(not(feature = "sftp"))]
+    let sftp_status = serde_json::Value::Null;
     wrap(Ok(json!({
         "version": VERSION,
         "uptime_secs": uptime,
@@ -59,6 +67,7 @@ pub async fn status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> R
             "used_bytes": state.thumbs.used_bytes(),
             "quota_mb": thumb_quota_mb,
         },
+        "sftp": sftp_status,
     })))
 }
 

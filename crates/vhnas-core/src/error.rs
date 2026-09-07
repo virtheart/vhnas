@@ -82,6 +82,14 @@ impl From<std::io::Error> for CoreError {
     }
 }
 
+/// russh 协议栈错误（仅 feature sftp/smb 的 SSH 层使用）→ Internal。
+#[cfg(feature = "sftp")]
+impl From<russh::Error> for CoreError {
+    fn from(e: russh::Error) -> Self {
+        CoreError::Internal(format!("SSH 协议错误：{e}"))
+    }
+}
+
 /// 把任意 `Display` 错误统一包装为 `CoreError::Internal` 的便捷函数，
 /// 主要用于 redb 等第三方错误类型的转换。
 pub(crate) fn map_internal<T, E: fmt::Display>(r: Result<T, E>) -> Result<T, CoreError> {

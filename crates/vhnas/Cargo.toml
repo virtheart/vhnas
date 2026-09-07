@@ -11,7 +11,7 @@ name = "vhnas"
 path = "src/main.rs"
 
 [dependencies]
-vhnas-core = { path = "../vhnas-core" }
+vhnas-core = { path = "../vhnas-core", default-features = false }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -30,3 +30,8 @@ http-body = { workspace = true }
 http-body-util = { workspace = true }
 # futures-core：axum 传递依赖（无新增编译单元），用于实现 Stream
 futures-core = { workspace = true }
+
+[features]
+# 默认全量产品：SFTP（V04）。`--no-default-features` 可构建 HTTP-only 裁剪版
+default = ["sftp"]
+sftp = ["vhnas-core/sftp"]

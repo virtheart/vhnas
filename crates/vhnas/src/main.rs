@@ -13,11 +13,11 @@ mod web;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+#[cfg(feature = "sftp")]
+use vhnas_core::service::sftp::SftpService;
 use vhnas_core::config::Config;
 use vhnas_core::db::Db;
-use vhnas_core::service::{
-    AuthService, FileService, ShareService, StorageService, ThumbnailService,
-};
+use vhnas_core::service::{AuthService, FileService, ShareService, StorageService, ThumbnailService};
 use vhnas_core::util::conn_registry::ConnRegistry;
 
 fn main() {
@@ -107,6 +107,20 @@ fn run(data_dir: PathBuf) -> Result<(), String> {
     })?;
     let conns = Arc::new(ConnRegistry::new());
 
+    // SFTP 服务（V04，feature sftp）：装配后按 sftp_enabled 决定是否随进程启动。
+    // start() 是 async（hostkey IO + 端口绑定），需在 block_on 内调用。
+    #[cfg_attr(not(feature = "sftp"), allow(unused_variables))]
+    let sftp = vhnas_sftp_start(
+        &rt,
+        data_dir.clone(),
+        db.clone(),
+        auth.clone(),
+        storage.clone(),
+        conns.clone(),
+        config.server.sftp_enabled,
+        &config.server,
+    )?;
+
     let port = config.server.port;
     let bind = config.server.bind_addr.clone();
     let app_state = Arc::new(state::AppState {
@@ -118,6 +132,8 @@ fn run(data_dir: PathBuf) -> Result<(), String> {
         shares,
         thumbs,
         conns,
+        #[cfg(feature = "sftp")]
+        sftp,
         data_dir: data_dir.clone(),
         started_at: std::time::Instant::now(),
     });
@@ -145,3 +161,48 @@ fn run(data_dir: PathBuf) -> Result<(), String> {
             server::serve(app_state, &bind, port).await
         })
 }
+
+/// 构建 SFTP 服务并按开关启动（feature `sftp`）。
+///
+/// 未启用 feature 时返回 `None`（AppState.sftp 需同型——见 state.rs cfg 分支）。
+#[cfg(feature = "sftp")]
+#[allow(clippy::too_many_arguments)]
+fn vhnas_sftp_start(
+    rt: &tokio::runtime::Runtime,
+    data_dir: PathBuf,
+    db: Arc<Db>,
+    auth: Arc<AuthService>,
+    storage: Arc<StorageService>,
+    conns: Arc<ConnRegistry>,
+    enabled: bool,
+    server_cfg: &vhnas_core::config::ServerConfig,
+) -> Result<Arc<SftpService>, String> {
+    let sftp = Arc::new(SftpService::new(data_dir, db, auth, storage, conns));
+    if enabled {
+        let port = rt
+            .block_on(async { sftp.start(server_cfg).await })
+            .map_err(|e| e.to_string())?;
+        tracing::info!(target: "vhnas", "SFTP 已随进程启动，端口 {port}");
+    }
+    Ok(sftp)
+}
+
+/// 无 sftp feature 的裁剪构建：SFTP 永不启动，返回占位 Arc（AppState 未用）。
+#[cfg(not(feature = "sftp"))]
+#[allow(clippy::too_many_arguments, clippy::needless_pass_by_value)]
+fn vhnas_sftp_start(
+    _rt: &tokio::runtime::Runtime,
+    _data_dir: PathBuf,
+    _db: Arc<Db>,
+    _auth: Arc<AuthService>,
+    _storage: Arc<StorageService>,
+    _conns: Arc<ConnRegistry>,
+    _enabled: bool,
+    _server_cfg: &vhnas_core::config::ServerConfig,
+) -> Result<Arc<SftpPlaceholder>, String> {
+    Ok(Arc::new(SftpPlaceholder))
+}
+
+/// 裁剪构建下的 SFTP 占位类型（AppState.sftp 字段在无 feature 时被 cfg 掉）。
+#[cfg(not(feature = "sftp"))]
+struct SftpPlaceholder;
