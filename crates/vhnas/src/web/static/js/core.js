@@ -60,7 +60,7 @@ const APPS = {
   monitor: { name: "系统监控", glyph: "📈", render: () => AppMonitor },
   profile: { name: "我的", glyph: "👤", render: () => AppProfile },
   backup: { name: "备份任务", glyph: "🗄️", placeholder: "备份任务将在 v0.5 提供" },
-  photos: { name: "照片", glyph: "🖼️", placeholder: "照片管理将在 v0.5 提供" },
+  photos: { name: "照片", glyph: "🖼️", render: () => AppPhotos },
   media: { name: "影视", glyph: "🎬", placeholder: "影视媒体库将在 v1.0 提供" },
 };
 
@@ -71,7 +71,7 @@ const Desktop = {
   /** Dock 左侧固定项：主界面 / 所有应用 / 我的 */
   FIXED_DOCK: ["dashboard", "launchpad", "profile"],
   /** 桌面图标区展示的真实应用（双击打开） */
-  DESKTOP_ICONS: ["files", "storage", "monitor", "dashboard", "settings"],
+  DESKTOP_ICONS: ["files", "photos", "storage", "monitor", "dashboard", "settings"],
 
   async init(username) {
     this.username = username;

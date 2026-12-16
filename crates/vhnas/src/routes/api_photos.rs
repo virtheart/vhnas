@@ -8,6 +8,7 @@
 //! - `GET    /api/photos/timeline`      时间线视图（游标 50/批 + 月/日分组）
 //! - `GET    /api/photos/folder`        目录视图（同口径）
 //! - `GET    /api/photos/photo/{id}`    详情（EXIF 全字段）
+//! - `GET    /api/photos/photo/{id}/file` 原图（登录态 inline；前端大图/下载用）
 //! - `GET    /api/photos/thumb`         缩略图代理（复用 ThumbnailService；HEIC 拒绝）
 //! - `POST   /api/photos/share`         分享入口（复用 ShareService）
 //!
@@ -221,6 +222,49 @@ pub async fn photo_detail(
         "dir_label": dir.label,
         "abs_path": abs.to_string_lossy(),
     })))
+}
+
+// ---- 原图端点 ----
+
+/// GET /api/photos/photo/{id}/file —— 原图（登录态 + 模块守卫，inline 展示）。
+///
+/// 与分享 `/s/{token}/download`（公开、attachment）语义区分：本端点要求
+/// 会话，供前端详情层大图与「下载原图」按钮使用；整文件读入（照片级
+/// 大小有限，与缩略图代理同口径；Range 流式属文件管理职责）。
+pub async fn photo_file(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    axum::extract::Path(photo_id): axum::extract::Path<u64>,
+) -> Response {
+    if let Err(e) = require(&state, &headers) {
+        return *e;
+    }
+    let photo = match state.photos.photo_detail(photo_id) {
+        Ok(p) => p,
+        Err(e) => return err(&e),
+    };
+    let Some(dir) = state.photos.index.get_dir(&photo.dir_id).ok().flatten() else {
+        return err(&CoreError::NotFound);
+    };
+    let abs = Path::new(&dir.path).join(&photo.rel_path);
+    match tokio::fs::read(&abs).await {
+        Ok(bytes) => {
+            let mut resp = (StatusCode::OK, bytes).into_response();
+            resp.headers_mut().insert(
+                header::CONTENT_TYPE,
+                header::HeaderValue::from_static("image/jpeg"),
+            );
+            if let Ok(hv) = header::HeaderValue::from_str(&format!(
+                "inline; filename=\"{}\"",
+                photo.file_name.replace('"', "")
+            )) {
+                resp.headers_mut().insert(header::CONTENT_DISPOSITION, hv);
+            }
+            resp
+        }
+        // 文件被外部移除：404（增量扫描会清理索引行）
+        Err(_) => err(&CoreError::NotFound),
+    }
 }
 
 // ---- 缩略图代理 ----

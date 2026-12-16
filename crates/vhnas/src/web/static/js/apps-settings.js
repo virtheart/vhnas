@@ -35,8 +35,8 @@ async function AppSettings(body) {
     <button onclick="SettingsApp.resetWallpaper()">恢复默认壁纸</button>
 
     <h4>模块管理</h4>
-    <div class="set-row"><span class="set-label">照片管理 <span class="muted">v0.5 提供</span></span>
-      <label class="switch"><input type="checkbox" disabled><span class="track"></span></label></div>
+    <div class="set-row"><span class="set-label">照片管理 <span class="muted">时间线浏览 · 分享</span></span>
+      <label class="switch"><input type="checkbox" id="set-mod-photos" onchange="SettingsApp.setModule('photos', this.checked)"><span class="track"></span></label></div>
     <div class="set-row"><span class="set-label">影视媒体库 <span class="muted">v1.0 提供</span></span>
       <label class="switch"><input type="checkbox" disabled><span class="track"></span></label></div>
 
@@ -47,9 +47,24 @@ async function AppSettings(body) {
     <h4>关于</h4>
     <p class="muted">VhNAS v0.1 MVP · 纯 Rust 轻量 NAS · macOS（v0.1–v1.0 唯一验证平台）</p>`;
   document.getElementById("set-theme").value = desktop.theme || "auto";
+  // 照片模块开关初始状态（从模块配置拉取）
+  try {
+    const mods = await API.get("/api/settings/modules");
+    document.getElementById("set-mod-photos").checked = !!(mods.modules && mods.modules.photos);
+  } catch { /* 拉取失败保持默认关 */ }
 }
 
 const SettingsApp = {
+  async setModule(name, enabled) {
+    try {
+      await API.send("/api/settings/modules", "PUT", { [name]: enabled });
+      toast(enabled ? "模块已开启" : "模块已关闭");
+    } catch (e) {
+      toast(e.message, true);
+      // 回滚开关显示
+      document.getElementById(`set-mod-${name}`).checked = !enabled;
+    }
+  },
   async saveServer() {
     try {
       await API.send("/api/settings/server", "PUT", {

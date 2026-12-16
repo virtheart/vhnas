@@ -51,6 +51,7 @@ pub fn build_router(state: Arc<AppState>) -> Router<()> {
         .route("/api/photos/timeline", get(routes::api_photos::timeline))
         .route("/api/photos/folder", get(routes::api_photos::folder))
         .route("/api/photos/photo/{id}", get(routes::api_photos::photo_detail))
+        .route("/api/photos/photo/{id}/file", get(routes::api_photos::photo_file))
         .route("/api/photos/thumb", get(routes::api_photos::thumb))
         .route("/api/photos/share", post(routes::api_photos::share))
         .route("/api/shares", get(routes::api_share::list).post(routes::api_share::create))

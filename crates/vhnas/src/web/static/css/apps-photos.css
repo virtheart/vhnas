@@ -1,0 +1,138 @@
+/* VhNAS 窗口应用：照片管理（APPS.photos，V06）
+ * 依赖 base.css 设计变量；由 desktop 页面引入。
+ * 结构：ph-toolbar（视图/筛选）→ ph-body > ph-feed（月>日>grid 瀑布流）
+ *       + ph-sentinel（触底哨兵）+ ph-batchbar（多选操作条）
+ * 覆盖层：ph-detail-mask（大图 + EXIF 抽屉，挂在 body 上）。
+ * 文件夹视图：ph-dirlist 目录卡片列表。 */
+
+/* ---------- 工具条 ---------- */
+.ph-toolbar { position: sticky; top: -14px; z-index: 4; background: var(--card); padding: 4px 0 8px; margin-top: -4px; }
+.ph-viewsel { display: inline-flex; gap: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.ph-viewbtn { border: none; border-radius: 0; background: var(--card); padding: 4px 14px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.ph-viewbtn.btn-primary { color: var(--accent-fg); }
+.ph-toolbar select { width: auto; font-size: 12px; padding: 3px 6px; max-width: 160px; }
+
+/* ---------- 主体滚动区 ---------- */
+.ph-body { min-height: 220px; max-height: calc(100vh - 260px); overflow: auto; padding-right: 2px; }
+
+/* ---------- 月/日分组 + 瀑布流 ---------- */
+.ph-month { margin-bottom: 6px; }
+.ph-month-h { font-size: 14px; font-weight: 700; margin: 8px 0 6px; }
+.ph-day-h { font-size: 12px; color: var(--muted); margin: 6px 0 4px; }
+.ph-grid {
+  column-gap: 8px;
+  column-count: 4;
+}
+@media (max-width: 980px) { .ph-grid { column-count: 3; } }
+@media (max-width: 720px) { .ph-grid { column-count: 2; } }
+
+/* ---------- 卡片 ---------- */
+.ph-card {
+  break-inside: avoid; margin-bottom: 8px; position: relative;
+  border-radius: 8px; overflow: hidden; cursor: pointer;
+  background: rgba(127,140,160,.15); border: 1px solid var(--border);
+  transition: transform .12s;
+}
+.ph-card:hover { transform: translateY(-1px); }
+.ph-card img.ph-thumb {
+  display: block; width: 100%; height: auto;
+  opacity: 0; transition: opacity .25s;
+}
+.ph-card img.ph-thumb.loaded { opacity: 1; }
+.ph-card-name {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  padding: 3px 6px; font-size: 10px; color: #fff;
+  background: linear-gradient(transparent, rgba(0,0,0,.55));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  opacity: 0; transition: opacity .15s;
+}
+.ph-card:hover .ph-card-name { opacity: 1; }
+
+/* HEIC 无缩略占位 */
+.ph-heic {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  height: 92px; gap: 3px; font-size: 11px; color: var(--muted);
+}
+.ph-heic-glyph { font-size: 22px; }
+.ph-heic-tag {
+  padding: 1px 7px; border-radius: 8px; font-size: 9px;
+  background: rgba(127,140,160,.25);
+}
+.ph-heic-big { height: 300px; font-size: 13px; }
+.ph-heic-big .ph-heic-glyph { font-size: 44px; }
+
+/* 多选勾选圈 */
+.ph-card .ph-check {
+  position: absolute; top: 5px; left: 5px; width: 18px; height: 18px;
+  border-radius: 50%; background: rgba(0,0,0,.45); color: #fff;
+  font-size: 11px; line-height: 18px; text-align: center;
+}
+.ph-card.selected { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ph-card.selected .ph-check { background: var(--accent); }
+
+/* ---------- 触底哨兵 / 空态 ---------- */
+.ph-sentinel { text-align: center; color: var(--muted); font-size: 12px; padding: 10px 0 14px; }
+.ph-empty { text-align: center; padding: 46px 12px; color: var(--muted); font-size: 13px; }
+.ph-empty .btn-primary { margin-top: 12px; }
+.ph-loading { padding: 30px 0; text-align: center; }
+
+/* ---------- 多选批量操作条 ---------- */
+.ph-batchbar {
+  position: sticky; bottom: 0; z-index: 5;
+  display: flex; gap: 8px; align-items: center;
+  padding: 8px 10px; margin-top: 8px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+  font-size: 12px;
+}
+
+/* ---------- 文件夹视图目录列表 ---------- */
+.ph-dirlist { display: flex; flex-direction: column; gap: 8px; }
+.ph-dir {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+  cursor: pointer; background: var(--card); font-size: 13px;
+}
+.ph-dir:hover { border-color: var(--accent); }
+.ph-dir-icon { font-size: 18px; }
+.ph-dir-label { font-weight: 600; }
+.ph-dir .muted { font-size: 12px; }
+
+/* ---------- 详情层（大图 + EXIF 抽屉；挂在 document.body，全屏遮罩） ---------- */
+.ph-detail-mask {
+  position: fixed; inset: 0; z-index: 300;
+  background: rgba(8,10,14,.86);
+  display: flex; align-items: center; justify-content: center;
+  padding: 28px;
+}
+.ph-detail {
+  display: flex; width: min(1100px, 100%); height: min(720px, 100%);
+  background: rgba(20,23,29,.98); border-radius: 12px; overflow: hidden;
+  box-shadow: 0 8px 40px rgba(0,0,0,.5);
+}
+.ph-detail-imgbox {
+  flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center;
+  padding: 14px; background: rgba(10,12,16,.9);
+}
+.ph-detail-img {
+  max-width: 100%; max-height: 100%; object-fit: contain;
+  border-radius: 6px; box-shadow: 0 4px 24px rgba(0,0,0,.5);
+}
+/* EXIF 抽屉 */
+.ph-exif {
+  width: 260px; flex: none; overflow: auto;
+  padding: 16px 16px 20px; color: #cfd4dc;
+  font-size: 12px; line-height: 1.8; background: rgba(28,32,40,.98);
+  border-left: 1px solid rgba(255,255,255,.08);
+}
+.ph-exif h4 { color: #fff; font-size: 13px; margin-bottom: 10px; word-break: break-all; }
+.ph-exif-rows { display: flex; flex-direction: column; gap: 6px; }
+.ph-exif-row { display: flex; justify-content: space-between; gap: 10px; }
+.ph-exif-row span { color: #8b93a1; flex: none; }
+.ph-exif-row b { font-weight: 500; text-align: right; word-break: break-all; }
+.ph-detail-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+
+/* 小屏：EXIF 抽屉改为底部横排 */
+@media (max-width: 720px) {
+  .ph-detail { flex-direction: column; }
+  .ph-exif { width: 100%; max-height: 40%; border-left: none; border-top: 1px solid rgba(255,255,255,.08); }
+}

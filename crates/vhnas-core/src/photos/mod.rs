@@ -31,7 +31,7 @@ pub use scanner::PhotoScanner;
 pub use timeline::Timeline;
 
 /// 照片模块路由描述（bin 层据此注册真实 axum 路由）。
-pub const ROUTES: [RouteDesc; 9] = [
+pub const ROUTES: [RouteDesc; 10] = [
     RouteDesc { method: "GET", path: "/api/photos/dirs" },
     RouteDesc { method: "POST", path: "/api/photos/dirs" },
     RouteDesc { method: "DELETE", path: "/api/photos/dirs/{id}" },
@@ -39,6 +39,7 @@ pub const ROUTES: [RouteDesc; 9] = [
     RouteDesc { method: "GET", path: "/api/photos/timeline" },
     RouteDesc { method: "GET", path: "/api/photos/folder" },
     RouteDesc { method: "GET", path: "/api/photos/photo/{id}" },
+    RouteDesc { method: "GET", path: "/api/photos/photo/{id}/file" },
     RouteDesc { method: "GET", path: "/api/photos/thumb" },
     RouteDesc { method: "POST", path: "/api/photos/share" },
 ];
